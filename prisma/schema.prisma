@@ -1,0 +1,72 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  username  String   @unique
+  email     String   @unique
+  passwordHash String
+  avatar    String?
+  address   String?
+  phone     String?
+  createdAt DateTime @default(now())
+
+  // 关联：用户发布的图书
+  books Book[]
+  // 关联：发起的交换请求
+  requestedExchanges Exchange[] @relation("requester")
+  // 关联：收到的交换请求
+  receivedExchanges Exchange[] @relation("responder")
+}
+
+model Book {
+  id          Int      @id @default(autoincrement())
+  title       String
+  author      String
+  isbn        String?
+  cover       String?
+  description String?
+  category    String?
+  status      String   @default("available") // available, exchanging, exchanged
+  userId      Int
+  createdAt   DateTime @default(now())
+
+  // 关联：图书所有者
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // 关联：作为请求图书的交换
+  requesterExchanges Exchange[] @relation("requesterBook")
+  // 关联：作为响应图书的交换
+  responderExchanges Exchange[] @relation("responderBook")
+}
+
+model Exchange {
+  id              Int      @id @default(autoincrement())
+  requesterId     Int
+  requesterBookId Int
+  responderId     Int
+  responderBookId Int
+  status          String   @default("pending") // pending, accepted, rejected
+  requesterAddress String?
+  responderAddress String?
+  createdAt       DateTime @default(now())
+
+  // 关联：请求者
+  requester User @relation("requester", fields: [requesterId], references: [id], onDelete: Cascade)
+  // 关联：响应者
+  responder User @relation("responder", fields: [responderId], references: [id], onDelete: Cascade)
+  // 关联：请求者的图书
+  requesterBook Book @relation("requesterBook", fields: [requesterBookId], references: [id], onDelete: Cascade)
+  // 关联：响应者的图书
+  responderBook Book @relation("responderBook", fields: [responderBookId], references: [id], onDelete: Cascade)
+}

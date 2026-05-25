@@ -1,0 +1,581 @@
+openapi: 3.0.0
+info:
+  title: 书籍交换俱乐部 API
+  description: 书籍交换俱乐部平台的 RESTful API 文档
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: support@bookclub.com
+
+servers:
+  - url: http://localhost:3001
+    description: 开发服务器
+
+tags:
+  - name: 认证
+    description: 用户注册和登录
+  - name: 用户
+    description: 用户信息管理
+  - name: 图书
+    description: 图书 CRUD 操作
+  - name: 交换
+    description: 交换请求管理
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT 认证令牌
+
+  schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: 用户 ID
+        username:
+          type: string
+          description: 用户名
+        email:
+          type: string
+          format: email
+          description: 邮箱地址
+        avatar:
+          type: string
+          description: 头像 URL
+        address:
+          type: string
+          description: 地址
+        phone:
+          type: string
+          description: 电话
+        createdAt:
+          type: string
+          format: date-time
+          description: 创建时间
+
+    Book:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: 图书 ID
+        title:
+          type: string
+          description: 书名
+        author:
+          type: string
+          description: 作者
+        isbn:
+          type: string
+          description: ISBN
+        cover:
+          type: string
+          description: 封面图片
+        description:
+          type: string
+          description: 图书描述
+        category:
+          type: string
+          description: 分类
+        status:
+          type: string
+          enum: [available, exchanging, exchanged]
+          description: 状态
+        userId:
+          type: integer
+          description: 所属用户 ID
+        user:
+          $ref: '#/components/schemas/User'
+        createdAt:
+          type: string
+          format: date-time
+
+    Exchange:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: 交换请求 ID
+        requesterId:
+          type: integer
+          description: 请求方 ID
+        requesterBookId:
+          type: integer
+          description: 请求方图书 ID
+        responderId:
+          type: integer
+          description: 响应方 ID
+        responderBookId:
+          type: integer
+          description: 响应方图书 ID
+        status:
+          type: string
+          enum: [pending, accepted, rejected]
+          description: 状态
+        requesterAddress:
+          type: string
+          description: 请求方地址
+        responderAddress:
+          type: string
+          description: 响应方地址
+        requester:
+          $ref: '#/components/schemas/User'
+        responder:
+          $ref: '#/components/schemas/User'
+        requesterBook:
+          $ref: '#/components/schemas/Book'
+        responderBook:
+          $ref: '#/components/schemas/Book'
+        createdAt:
+          type: string
+          format: date-time
+
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+
+    RegisterRequest:
+      type: object
+      required:
+        - username
+        - email
+        - password
+      properties:
+        username:
+          type: string
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+
+    AuthResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: object
+          properties:
+            token:
+              type: string
+            user:
+              $ref: '#/components/schemas/User'
+
+    ApiResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          oneOf:
+            - type: object
+            - type: array
+        message:
+          type: string
+        error:
+          type: string
+
+paths:
+  /api/auth/register:
+    post:
+      tags:
+        - 认证
+      summary: 用户注册
+      description: 创建新用户账户
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '200':
+          description: 注册成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: 无效请求或用户已存在
+
+  /api/auth/login:
+    post:
+      tags:
+        - 认证
+      summary: 用户登录
+      description: 用户登录获取 JWT 令牌
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          description: 认证失败
+
+  /api/auth/me:
+    get:
+      tags:
+        - 认证
+      summary: 获取当前用户
+      description: 获取当前认证用户的信息
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/User'
+        '401':
+          description: 未认证
+
+  /api/books:
+    get:
+      tags:
+        - 图书
+      summary: 获取图书列表
+      description: 获取所有图书，支持过滤和搜索
+      parameters:
+        - name: category
+          in: query
+          schema:
+            type: string
+          description: 按分类过滤
+        - name: search
+          in: query
+          schema:
+            type: string
+          description: 搜索关键词
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [available, exchanging, exchanged]
+          description: 按状态过滤
+        - name: userId
+          in: query
+          schema:
+            type: integer
+          description: 按用户 ID 过滤
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Book'
+
+    post:
+      tags:
+        - 图书
+      summary: 创建图书
+      description: 发布新的可交换图书
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - title
+                - author
+              properties:
+                title:
+                  type: string
+                author:
+                  type: string
+                isbn:
+                  type: string
+                cover:
+                  type: string
+                description:
+                  type: string
+                category:
+                  type: string
+      responses:
+        '201':
+          description: 创建成功
+        '401':
+          description: 未认证
+
+  /api/books/{id}:
+    get:
+      tags:
+        - 图书
+      summary: 获取图书详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Book'
+        '404':
+          description: 图书不存在
+
+    put:
+      tags:
+        - 图书
+      summary: 更新图书
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                author:
+                  type: string
+                description:
+                  type: string
+                category:
+                  type: string
+                status:
+                  type: string
+                  enum: [available, exchanging, exchanged]
+      responses:
+        '200':
+          description: 更新成功
+        '401':
+          description: 未认证
+        '403':
+          description: 无权限
+        '404':
+          description: 图书不存在
+
+    delete:
+      tags:
+        - 图书
+      summary: 删除图书
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 删除成功
+        '401':
+          description: 未认证
+        '403':
+          description: 无权限
+        '404':
+          description: 图书不存在
+
+  /api/exchanges:
+    get:
+      tags:
+        - 交换
+      summary: 获取交换请求列表
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, accepted, rejected]
+          description: 按状态过滤
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Exchange'
+        '401':
+          description: 未认证
+
+    post:
+      tags:
+        - 交换
+      summary: 创建交换请求
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - requesterBookId
+                - responderBookId
+              properties:
+                requesterBookId:
+                  type: integer
+                  description: 请求方图书 ID
+                responderBookId:
+                  type: integer
+                  description: 响应方图书 ID
+      responses:
+        '201':
+          description: 创建成功
+        '400':
+          description: 无效请求
+        '401':
+          description: 未认证
+
+  /api/exchanges/{id}/accept:
+    post:
+      tags:
+        - 交换
+      summary: 接受交换请求
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 操作成功
+        '400':
+          description: 无效操作
+        '401':
+          description: 未认证
+        '403':
+          description: 无权限（不能接受自己的请求）
+        '404':
+          description: 交换请求不存在
+
+  /api/exchanges/{id}/reject:
+    post:
+      tags:
+        - 交换
+      summary: 拒绝交换请求
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 操作成功
+        '400':
+          description: 无效操作
+        '401':
+          description: 未认证
+        '403':
+          description: 无权限
+        '404':
+          description: 交换请求不存在
+
+  /api/users/profile:
+    get:
+      tags:
+        - 用户
+      summary: 获取用户资料
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/User'
+        '401':
+          description: 未认证
+
+    put:
+      tags:
+        - 用户
+      summary: 更新用户资料
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                avatar:
+                  type: string
+                address:
+                  type: string
+                phone:
+                  type: string
+      responses:
+        '200':
+          description: 更新成功
+        '401':
+          description: 未认证

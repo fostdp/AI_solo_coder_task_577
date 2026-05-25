@@ -1,0 +1,90 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: bookclub-postgres
+    environment:
+      POSTGRES_USER: bookclub
+      POSTGRES_PASSWORD: bookclub123
+      POSTGRES_DB: bookclub
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - bookclub-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bookclub"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: bookclub-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@bookclub.com
+      PGADMIN_DEFAULT_PASSWORD: admin123
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+    ports:
+      - "5050:80"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - bookclub-network
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: bookclub-api
+    environment:
+      NODE_ENV: development
+      PORT: 3001
+      DATABASE_URL: postgresql://bookclub:bookclub123@postgres:5432/bookclub?schema=public
+      JWT_SECRET: your-super-secret-jwt-key-change-in-production
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - bookclub-network
+    volumes:
+      - ./api:/app/api
+      - ./shared:/app/shared
+      - ./prisma:/app/prisma
+      - /app/node_modules
+    command: sh -c "npx prisma migrate deploy && npm run dev:api"
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    container_name: bookclub-web
+    environment:
+      NODE_ENV: development
+      VITE_API_URL: http://localhost:3001
+    ports:
+      - "5173:5173"
+    depends_on:
+      - api
+    networks:
+      - bookclub-network
+    volumes:
+      - ./src:/app/src
+      - ./shared:/app/shared
+      - /app/node_modules
+    command: npm run dev:web
+
+volumes:
+  postgres_data:
+  pgadmin_data:
+
+networks:
+  bookclub-network:
+    driver: bridge
